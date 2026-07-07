@@ -188,6 +188,20 @@ pub fn serveGitView(io: Io, allocator: std.mem.Allocator, stream: Io.net.Stream,
         \\    .diff-meta { background: var(--meta-bg); color: var(--meta-text); }
         \\    .diff-ctx { background: var(--bg); color: var(--text); }
         \\    .no-changes { padding: 2em; color: var(--text2); font-size: 14px; }
+        \\    .file-checkbox { width: 16px; height: 16px; cursor: pointer; flex-shrink: 0; accent-color: #2d6a4f; }
+        \\    .bulk-actions { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--bg3); border-bottom: 1px solid var(--border); font-size: 12px; }
+        \\    .bulk-actions.empty { display: none; }
+        \\    .select-all-label { display: flex; align-items: center; gap: 4px; cursor: pointer; color: var(--text2); white-space: nowrap; }
+        \\    .select-all-checkbox { width: 14px; height: 14px; cursor: pointer; accent-color: #2d6a4f; }
+        \\    .bulk-btn { padding: 4px 10px; border: none; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+        \\    .bulk-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        \\    .bulk-btn.stage { background: #d1e7dd; color: #0a3622; }
+        \\    .bulk-btn.stage:hover:not(:disabled) { background: #a3cfbb; }
+        \\    .bulk-btn.unstage { background: #f8d7da; color: #58151c; }
+        \\    .bulk-btn.unstage:hover:not(:disabled) { background: #f1aeb5; }
+        \\    .bulk-btn.restore { background: #fff3cd; color: #856404; }
+        \\    .bulk-btn.restore:hover:not(:disabled) { background: #ffc107; color: #000; }
+        \\    .bulk-spacer { flex: 1; }
         \\    @media (max-width: 700px) {
         \\      .layout { flex-direction: column; height: auto; min-height: 100vh; }
         \\      .sidebar { width: 100%; max-width: 100%; height: auto; max-height: 50vh; border-right: none; border-bottom: 1px solid var(--border); overflow-y: auto; flex-shrink: 0; }
@@ -197,6 +211,9 @@ pub fn serveGitView(io: Io, allocator: std.mem.Allocator, stream: Io.net.Stream,
         \\      .log-toggle { padding: 12px 16px; font-size: 13px; min-height: 44px; }
         \\      .commit-item { padding: 10px 12px; min-height: 40px; }
         \\      .stage-btn { width: 32px; height: 32px; font-size: 18px; }
+        \\      .file-checkbox { width: 20px; height: 20px; }
+        \\      .bulk-actions { padding: 8px 16px; flex-wrap: wrap; }
+        \\      .bulk-btn { padding: 6px 12px; font-size: 12px; }
         \\      .header { flex-wrap: wrap; gap: 8px; padding: 0.6em 1em; }
         \\      .header-right { gap: 6px; }
         \\      .commit-section, .push-section, .log-section { padding: 0.6em 1em; }
@@ -253,6 +270,11 @@ pub fn serveGitView(io: Io, allocator: std.mem.Allocator, stream: Io.net.Stream,
     if (staged_files.items.len == 0) {
         try html.appendSlice(allocator, "        <div class=\"file-list no-changes\">No staged changes</div>\n");
     } else {
+        try html.appendSlice(allocator, "        <div class=\"bulk-actions\">\n");
+        try html.appendSlice(allocator, "          <label class=\"select-all-label\"><input type=\"checkbox\" class=\"select-all-checkbox\" onchange=\"toggleSelectAll('stagedFiles', this)\"> Select All</label>\n");
+        try html.appendSlice(allocator, "          <div class=\"bulk-spacer\"></div>\n");
+        try html.appendSlice(allocator, "          <button class=\"bulk-btn unstage\" id=\"unstageSelectedBtn\" onclick=\"unstageSelected()\" disabled>Unstage Selected</button>\n");
+        try html.appendSlice(allocator, "        </div>\n");
         try html.appendSlice(allocator, "        <div class=\"file-list\">\n");
         for (staged_files.items) |item| {
             const f = item.file;
@@ -274,6 +296,9 @@ pub fn serveGitView(io: Io, allocator: std.mem.Allocator, stream: Io.net.Stream,
                 }
             }
             try html.appendSlice(allocator, "', false)\">\n");
+            try html.appendSlice(allocator, "          <input type=\"checkbox\" class=\"file-checkbox\" data-path=\"");
+            try appendEscaped(&html, allocator, f.path);
+            try html.appendSlice(allocator, "\" onclick=\"event.stopPropagation()\" onchange=\"updateBulkButtonStates()\">\n");
             try html.appendSlice(allocator, "          <span class=\"badge ");
             try html.appendSlice(allocator, badge.class);
             try html.appendSlice(allocator, "\">");
@@ -315,6 +340,12 @@ pub fn serveGitView(io: Io, allocator: std.mem.Allocator, stream: Io.net.Stream,
     if (unstaged_files.items.len == 0) {
         try html.appendSlice(allocator, "        <div class=\"file-list no-changes\">No unstaged changes</div>\n");
     } else {
+        try html.appendSlice(allocator, "        <div class=\"bulk-actions\">\n");
+        try html.appendSlice(allocator, "          <label class=\"select-all-label\"><input type=\"checkbox\" class=\"select-all-checkbox\" onchange=\"toggleSelectAll('unstagedFiles', this)\"> Select All</label>\n");
+        try html.appendSlice(allocator, "          <div class=\"bulk-spacer\"></div>\n");
+        try html.appendSlice(allocator, "          <button class=\"bulk-btn stage\" id=\"stageSelectedBtn\" onclick=\"stageSelected()\" disabled>Stage Selected</button>\n");
+        try html.appendSlice(allocator, "          <button class=\"bulk-btn restore\" id=\"restoreSelectedBtn\" onclick=\"restoreSelected()\" disabled>Discard Selected</button>\n");
+        try html.appendSlice(allocator, "        </div>\n");
         try html.appendSlice(allocator, "        <div class=\"file-list\">\n");
         for (unstaged_files.items) |item| {
             const f = item.file;
@@ -339,6 +370,9 @@ pub fn serveGitView(io: Io, allocator: std.mem.Allocator, stream: Io.net.Stream,
             try html.appendSlice(allocator, "', ");
             try html.appendSlice(allocator, if (is_untracked) "true" else "false");
             try html.appendSlice(allocator, ")\">\n");
+            try html.appendSlice(allocator, "          <input type=\"checkbox\" class=\"file-checkbox\" data-path=\"");
+            try appendEscaped(&html, allocator, f.path);
+            try html.appendSlice(allocator, "\" onclick=\"event.stopPropagation()\" onchange=\"updateBulkButtonStates()\">\n");
             try html.appendSlice(allocator, "          <span class=\"badge ");
             try html.appendSlice(allocator, badge.class);
             try html.appendSlice(allocator, "\">");
@@ -771,9 +805,105 @@ pub fn serveGitView(io: Io, allocator: std.mem.Allocator, stream: Io.net.Stream,
         \\      html += '</tbody></table>';
         \\      return html;
         \\    }
+        \\    // Multi-select functions
+        \\    function toggleSelectAll(sectionId, checkbox) {
+        \\      const section = document.getElementById(sectionId);
+        \\      const checkboxes = section.querySelectorAll('.file-checkbox');
+        \\      checkboxes.forEach(cb => { cb.checked = checkbox.checked; });
+        \\      updateBulkButtonStates();
+        \\    }
+        \\    function getSelectedFiles(sectionId) {
+        \\      const section = document.getElementById(sectionId);
+        \\      const checkboxes = section.querySelectorAll('.file-checkbox:checked');
+        \\      return Array.from(checkboxes).map(cb => cb.dataset.path);
+        \\    }
+        \\    function updateBulkButtonStates() {
+        \\      const stagedSection = document.getElementById('stagedFiles');
+        \\      const unstagedSection = document.getElementById('unstagedFiles');
+        \\      const stagedCbs = stagedSection.querySelectorAll('.file-checkbox');
+        \\      const unstagedCbs = unstagedSection.querySelectorAll('.file-checkbox');
+        \\      const stagedChecked = stagedSection.querySelectorAll('.file-checkbox:checked');
+        \\      const unstagedChecked = unstagedSection.querySelectorAll('.file-checkbox:checked');
+        \\      const unstageBtn = document.getElementById('unstageSelectedBtn');
+        \\      const stageBtn = document.getElementById('stageSelectedBtn');
+        \\      const restoreBtn = document.getElementById('restoreSelectedBtn');
+        \\      if (unstageBtn) unstageBtn.disabled = stagedChecked.length === 0;
+        \\      if (stageBtn) stageBtn.disabled = unstagedChecked.length === 0;
+        \\      if (restoreBtn) restoreBtn.disabled = unstagedChecked.length === 0;
+        \\      const stagedSelectAll = stagedSection.querySelector('.select-all-checkbox');
+        \\      const unstagedSelectAll = unstagedSection.querySelector('.select-all-checkbox');
+        \\      if (stagedSelectAll && stagedCbs.length > 0) {
+        \\        stagedSelectAll.checked = stagedCbs.length === stagedChecked.length;
+        \\      }
+        \\      if (unstagedSelectAll && unstagedCbs.length > 0) {
+        \\        unstagedSelectAll.checked = unstagedCbs.length === unstagedChecked.length;
+        \\      }
+        \\    }
+        \\    function stageSelected() {
+        \\      const files = getSelectedFiles('unstagedFiles');
+        \\      if (files.length === 0) return;
+        \\      fetch('/__git__/stage-batch?' + gitRootParam().substring(1), {
+        \\        method: 'POST',
+        \\        headers: { 'Content-Type': 'application/json' },
+        \\        body: JSON.stringify({ files: files })
+        \\      })
+        \\        .then(r => r.json())
+        \\        .then(data => {
+        \\          if (data.success) {
+        \\            location.reload();
+        \\          } else {
+        \\            alert('Failed to stage selected files');
+        \\          }
+        \\        })
+        \\        .catch(err => {
+        \\          alert('Error staging files: ' + err.message);
+        \\        });
+        \\    }
+        \\    function unstageSelected() {
+        \\      const files = getSelectedFiles('stagedFiles');
+        \\      if (files.length === 0) return;
+        \\      fetch('/__git__/unstage-batch?' + gitRootParam().substring(1), {
+        \\        method: 'POST',
+        \\        headers: { 'Content-Type': 'application/json' },
+        \\        body: JSON.stringify({ files: files })
+        \\      })
+        \\        .then(r => r.json())
+        \\        .then(data => {
+        \\          if (data.success) {
+        \\            location.reload();
+        \\          } else {
+        \\            alert('Failed to unstage selected files');
+        \\          }
+        \\        })
+        \\        .catch(err => {
+        \\          alert('Error unstaging files: ' + err.message);
+        \\        });
+        \\    }
+        \\    function restoreSelected() {
+        \\      const files = getSelectedFiles('unstagedFiles');
+        \\      if (files.length === 0) return;
+        \\      if (!confirm('Discard all changes to ' + files.length + ' file(s)?\n\nThis cannot be undone.')) return;
+        \\      fetch('/__git__/restore-batch?' + gitRootParam().substring(1), {
+        \\        method: 'POST',
+        \\        headers: { 'Content-Type': 'application/json' },
+        \\        body: JSON.stringify({ files: files })
+        \\      })
+        \\        .then(r => r.json())
+        \\        .then(data => {
+        \\          if (data.success) {
+        \\            location.reload();
+        \\          } else {
+        \\            alert('Failed to restore selected files');
+        \\          }
+        \\        })
+        \\        .catch(err => {
+        \\          alert('Error restoring files: ' + err.message);
+        \\        });
+        \\    }
         \\    initTheme();
         \\    loadRemotes();
         \\    updateCommitState();
+        \\    updateBulkButtonStates();
         \\  </script>
         \\</body></html>
     );

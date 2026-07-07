@@ -256,3 +256,54 @@ The web terminal is **disabled by default**. When enabled:
 - Runs with the same permissions as the zserve process
 - Should only be used on trusted networks
 - The server defaults to `127.0.0.1` binding
+
+## Git Integration
+
+The server provides a built-in Git view accessible at `/__git__` from any directory within a Git repository. The view automatically detects the Git root by walking up parent directories.
+
+### Accessing
+
+- Navigate to `/__git__?path=your-project` directly
+- Click the 🌿 Git button in any directory listing within a Git repository
+
+### Features
+
+| Feature | Description |
+|---------|-------------|
+| **Status overview** | Shows current branch and all changed files, separated into Staged Changes and Changes sections |
+| **File diffs** | Click any file to view its diff (HEAD vs working tree, or staged diff) |
+| **Single-file actions** | Stage (+), unstage (−), or discard (↩) individual files |
+| **Multi-select batch operations** | Select multiple files via checkboxes and perform bulk stage, unstage, or discard |
+| **Select All** | Quickly select or deselect all files in a section |
+| **Commit** | Commit staged changes with a custom message |
+| **Push** | Push to a selected remote (auto-detects configured remotes) |
+| **Commit history** | Browse recent commits and view commit diffs |
+| **Subdirectory support** | Works from any subdirectory within a Git repository |
+
+### Multi-Select Batch Operations
+
+The Git view supports multi-select for efficient bulk operations:
+
+1. **Checkboxes** — Each file in the Staged Changes and Changes sections has a checkbox
+2. **Select All** — A "Select All" checkbox in each section's toolbar selects/deselects all files
+3. **Bulk actions**:
+   - **Staged section**: "Unstage Selected" — moves selected files back to unstaged
+   - **Unstaged section**: "Stage Selected" — stages selected files; "Discard Selected" — discards working-tree changes (with confirmation)
+4. **Single git command** — Batch operations use a single `git add`/`git reset`/`git restore` command for all selected files, minimizing process spawns
+
+### API Endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/__git__` | GET | Git view HTML page |
+| `/__git__/diff` | GET | File diff (plain text) |
+| `/__git__/commit-diff` | GET | Commit diff (plain text) |
+| `/__git__/stage` | POST | Stage a single file (`?file=path`) |
+| `/__git__/unstage` | POST | Unstage a single file (`?file=path`) |
+| `/__git__/restore` | POST | Discard changes to a single file (`?file=path`) |
+| `/__git__/stage-batch` | POST | Stage multiple files (JSON body `{"files":[...]}`) |
+| `/__git__/unstage-batch` | POST | Unstage multiple files (JSON body `{"files":[...]}`) |
+| `/__git__/restore-batch` | POST | Discard changes to multiple files (JSON body `{"files":[...]}`) |
+| `/__git__/commit` | POST | Commit staged changes (JSON body `{"message":"..."}`) |
+| `/__git__/remotes` | GET | List configured remotes (JSON) |
+| `/__git__/push` | POST | Push to remote (JSON body `{"remote":"...","branch":"..."}`) |

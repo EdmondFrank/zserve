@@ -79,9 +79,6 @@ pub fn main(init: std.process.Init) !void {
 
     std.debug.print("Press Ctrl+C to shutdown\n", .{});
 
-    // Timeout for individual client connections to prevent slow clients from hanging workers
-    const timeout = std.posix.timeval{ .sec = 1, .usec = 0 };
-
     // Accept connections loop with poll-based timeout checking
     while (!server_ctx.isShutdownRequested()) {
         // Use poll() to check if there's a connection ready with timeout
@@ -111,27 +108,6 @@ pub fn main(init: std.process.Init) !void {
             if (err == error.WouldBlock or err == error.ConnectionAborted) continue;
             std.debug.print("Error accepting connection: {s}\n", .{@errorName(err)});
             continue;
-        };
-
-        // Set receive timeout on the connection to prevent indefinite blocking on reads
-        // This prevents a slow/stalled client from hanging the server
-        std.posix.setsockopt(
-            stream.socket.handle,
-            std.posix.SOL.SOCKET,
-            std.posix.SO.RCVTIMEO,
-            std.mem.asBytes(&timeout),
-        ) catch |err| {
-            std.debug.print("Warning: Failed to set connection timeout: {s}\n", .{@errorName(err)});
-        };
-
-        // Also set send timeout to prevent hangs when writing responses to slow clients
-        std.posix.setsockopt(
-            stream.socket.handle,
-            std.posix.SOL.SOCKET,
-            std.posix.SO.SNDTIMEO,
-            std.mem.asBytes(&timeout),
-        ) catch |err| {
-            std.debug.print("Warning: Failed to set send timeout: {s}\n", .{@errorName(err)});
         };
 
         // Create connection context for the handler

@@ -51,6 +51,8 @@ The codebase is organized into modular components:
 | `pty.zig` | Pseudo-terminal allocation (posix_openpt, fork, login_tty) |
 | `terminal.zig` | Terminal session relay (WebSocket ↔ PTY bidirectional) |
 | `terminal_view.zig` | Terminal HTML page generator (loads wterm from CDN) |
+| `git.zig` | Git operations (status, diff, stage/unstage/restore, batch operations, commit, push) |
+| `git_view.zig` | Git view HTML page with multi-select, diffs, commit/push UI |
 
 ### Data Flow
 
@@ -76,6 +78,10 @@ main.zig
                     │       └── pty.spawn(cwd) → Fork shell with PTY
                     │
                     ├── /__terminal__ → terminal_view.serveTerminalPage()
+                    │
+                    ├── /__git__ → git_view.serveGitView() (status, diffs, multi-select batch ops)
+                    │       │
+                    │       └── git.getGitStatus() / git.stageFiles() / git.unstageFiles() / etc.
                     │
                     ├── root_dir.openDir() → Try as directory
                     │       │
@@ -203,6 +209,48 @@ Browser (wterm DOM)  ←──WebSocket──→  ZServe  ←──PTY──→ 
 
 **Security**: Terminal grants full shell access. Only enable on trusted networks. The server defaults to `127.0.0.1` binding.
 
+### Git View (Git Integration)
+
+The Git view provides a web-based Git status interface accessible at `/__git__` from any directory within a Git repository.
+
+**Accessing**: Navigate to `/__git__?path=project` or click the 🌿 Git button in directory listings.
+
+**Architecture**:
+
+```
+Browser (Git View HTML)  ←──HTTP/AJAX──→  ZServe  ←──git CLI──→  Git repository
+```
+
+**Key modules**:
+
+- `git.zig` — Git command execution (`runGit`), status parsing, single-file and batch stage/unstage/restore, commit, push, remotes
+- `git_view.zig` — Full HTML page with CSS/JS, file listings, diff rendering, multi-select batch operations
+
+**Endpoints**:
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/__git__` | GET | Git view HTML page |
+| `/__git__/diff` | GET | File diff (plain text) |
+| `/__git__/commit-diff` | GET | Commit diff (plain text) |
+| `/__git__/stage` | POST | Stage single file (`?file=path`) |
+| `/__git__/unstage` | POST | Unstage single file (`?file=path`) |
+| `/__git__/restore` | POST | Discard single file changes (`?file=path`) |
+| `/__git__/stage-batch` | POST | Stage multiple files (JSON `{"files":[...]}`) |
+| `/__git__/unstage-batch` | POST | Unstage multiple files (JSON `{"files":[...]}`) |
+| `/__git__/restore-batch` | POST | Discard multiple file changes (JSON `{"files":[...]}`) |
+| `/__git__/commit` | POST | Commit staged changes (JSON `{"message":"..."}`) |
+| `/__git__/remotes` | GET | List remotes (JSON) |
+| `/__git__/push` | POST | Push to remote (JSON `{"remote":"...","branch":"..."}`) |
+
+**Features**:
+
+- **Multi-select** — Checkboxes on each file; "Select All" per section; bulk stage/unstage/discard
+- **Batch efficiency** — Batch endpoints use a single `git add`/`git reset`/`git restore` command for all selected files
+- **Subdirectory support** — Auto-detects Git root by walking up parent directories (`findGitRoot`)
+- **Git root above root_dir** — Supports repositories where `.git` is above the served root via `git_root_abs` parameter
+- **Path traversal protection** — All file paths validated with `url.hasTraversal()`
+
 ## Testing
 
 Tests are located in `src/tests/`. Each module has a corresponding test file:
@@ -210,6 +258,10 @@ Tests are located in `src/tests/`. Each module has a corresponding test file:
 - `test_url.zig` - URL encoding/decoding tests
 - `test_http.zig` - HTTP parsing tests
 - `test_mime_types.zig` - MIME type detection tests
+
+Inline tests are also defined directly in source files:
+
+- `handler.zig` - JSON array parsing (`extractJsonStringArray`) for batch Git operations
 
 Run all tests:
 ```bash

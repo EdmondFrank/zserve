@@ -109,4 +109,18 @@ pub fn build(b: *std.Build) void {
     });
     const run_test_mime = b.addRunArtifact(test_mime);
     test_step.dependOn(&run_test_mime.step);
+
+    // Handler tests (inline tests in handler.zig)
+    const test_handler_module = b.createModule(.{
+        .root_source_file = b.path("src/handler.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    const test_handler = b.addTest(.{
+        .name = "test_handler",
+        .root_module = test_handler_module,
+    });
+    const run_test_handler = b.addRunArtifact(test_handler);
+    test_step.dependOn(&run_test_handler.step);
 }

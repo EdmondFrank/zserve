@@ -174,3 +174,109 @@ Accept-Ranges: bytes
 | `Accept-Ranges` | ✅ | Indicates range support |
 | `Content-Disposition` | ✅ | Filename for downloads |
 | `Content-Range` | 206 only | Range being returned |
+
+## Git API
+
+The server provides Git integration endpoints under `/__git__/`. All endpoints accept `root` or `path` query parameters to specify the Git repository directory (relative to the server root), or `git_root_abs` for repositories above the root.
+
+### Git View
+
+```bash
+curl http://localhost:8080/__git__?path=my-project
+```
+
+Returns the Git status HTML page with file listings, diffs, commit/push UI, and multi-select batch operations.
+
+### Single-File Operations
+
+#### Stage a File
+
+```bash
+curl -X POST "http://localhost:8080/__git__/stage?file=src/main.zig&root=my-project"
+```
+
+Response: `{"success":true}`
+
+#### Unstage a File
+
+```bash
+curl -X POST "http://localhost:8080/__git__/unstage?file=src/main.zig&root=my-project"
+```
+
+#### Discard Changes
+
+```bash
+curl -X POST "http://localhost:8080/__git__/restore?file=src/main.zig&root=my-project"
+```
+
+### Batch Operations
+
+Batch operations accept a JSON body with a `files` array and execute a single Git command for all files.
+
+#### Stage Multiple Files
+
+```bash
+curl -X POST "http://localhost:8080/__git__/stage-batch?root=my-project" \
+  -H "Content-Type: application/json" \
+  -d '{"files":["src/main.zig","src/handler.zig"]}'
+```
+
+Response: `{"success":true}`
+
+#### Unstage Multiple Files
+
+```bash
+curl -X POST "http://localhost:8080/__git__/unstage-batch?root=my-project" \
+  -H "Content-Type: application/json" \
+  -d '{"files":["src/main.zig","src/handler.zig"]}'
+```
+
+#### Discard Changes to Multiple Files
+
+```bash
+curl -X POST "http://localhost:8080/__git__/restore-batch?root=my-project" \
+  -H "Content-Type: application/json" \
+  -d '{"files":["src/main.zig","src/handler.zig"]}'
+```
+
+### Commit
+
+```bash
+curl -X POST "http://localhost:8080/__git__/commit?root=my-project" \
+  -H "Content-Type: application/json" \
+  -d '{"message":"Fix bug in handler"}'
+```
+
+Response: `{"success":true,"output":"[main abc1234] Fix bug in handler\n 1 file changed, 1 insertion(+)"}`
+
+### Push
+
+```bash
+curl -X POST "http://localhost:8080/__git__/push?root=my-project" \
+  -H "Content-Type: application/json" \
+  -d '{"remote":"origin","branch":"main"}'
+```
+
+### List Remotes
+
+```bash
+curl "http://localhost:8080/__git__/remotes?root=my-project"
+```
+
+Response: `{"remotes":["origin","upstream"]}`
+
+### File Diff
+
+```bash
+curl "http://localhost:8080/__git__/diff?file=src/main.zig&untracked=0&root=my-project"
+```
+
+Returns plain-text diff output.
+
+### Commit Diff
+
+```bash
+curl "http://localhost:8080/__git__/commit-diff?hash=abc1234&root=my-project"
+```
+
+Returns plain-text `git show` output for the specified commit.

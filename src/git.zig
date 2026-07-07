@@ -280,6 +280,21 @@ pub fn stageFile(io: Io, allocator: std.mem.Allocator, root_dir: Io.Dir, file_pa
     defer allocator.free(result);
 }
 
+/// Stage multiple files in a single git add command
+pub fn stageFiles(io: Io, allocator: std.mem.Allocator, root_dir: Io.Dir, file_paths: []const []const u8) !void {
+    if (file_paths.len == 0) return;
+    var args = std.ArrayList([]const u8).initCapacity(allocator, file_paths.len + 2) catch return error.OutOfMemory;
+    defer args.deinit(allocator);
+    try args.append(allocator, "add");
+    try args.append(allocator, "--");
+    for (file_paths) |fp| try args.append(allocator, fp);
+    const result = runGit(io, allocator, root_dir, args.items) catch |err| {
+        std.debug.print("Failed to stage {d} files: {s}\n", .{ file_paths.len, @errorName(err) });
+        return err;
+    };
+    defer allocator.free(result);
+}
+
 /// Unstage a file (git reset HEAD)
 pub fn unstageFile(io: Io, allocator: std.mem.Allocator, root_dir: Io.Dir, file_path: []const u8) !void {
     const result = runGit(io, allocator, root_dir, &[_][]const u8{
@@ -291,12 +306,43 @@ pub fn unstageFile(io: Io, allocator: std.mem.Allocator, root_dir: Io.Dir, file_
     defer allocator.free(result);
 }
 
+/// Unstage multiple files in a single git reset command
+pub fn unstageFiles(io: Io, allocator: std.mem.Allocator, root_dir: Io.Dir, file_paths: []const []const u8) !void {
+    if (file_paths.len == 0) return;
+    var args = std.ArrayList([]const u8).initCapacity(allocator, file_paths.len + 3) catch return error.OutOfMemory;
+    defer args.deinit(allocator);
+    try args.append(allocator, "reset");
+    try args.append(allocator, "HEAD");
+    try args.append(allocator, "--");
+    for (file_paths) |fp| try args.append(allocator, fp);
+    const result = runGit(io, allocator, root_dir, args.items) catch |err| {
+        std.debug.print("Failed to unstage {d} files: {s}\n", .{ file_paths.len, @errorName(err) });
+        return err;
+    };
+    defer allocator.free(result);
+}
+
 /// Restore a file to HEAD state, discarding working-tree changes (git restore)
 pub fn restoreFile(io: Io, allocator: std.mem.Allocator, root_dir: Io.Dir, file_path: []const u8) !void {
     const result = runGit(io, allocator, root_dir, &[_][]const u8{
         "restore", "--", file_path,
     }) catch |err| {
         std.debug.print("Failed to restore file {s}: {s}\n", .{ file_path, @errorName(err) });
+        return err;
+    };
+    defer allocator.free(result);
+}
+
+/// Restore multiple files to HEAD state in a single git restore command
+pub fn restoreFiles(io: Io, allocator: std.mem.Allocator, root_dir: Io.Dir, file_paths: []const []const u8) !void {
+    if (file_paths.len == 0) return;
+    var args = std.ArrayList([]const u8).initCapacity(allocator, file_paths.len + 2) catch return error.OutOfMemory;
+    defer args.deinit(allocator);
+    try args.append(allocator, "restore");
+    try args.append(allocator, "--");
+    for (file_paths) |fp| try args.append(allocator, fp);
+    const result = runGit(io, allocator, root_dir, args.items) catch |err| {
+        std.debug.print("Failed to restore {d} files: {s}\n", .{ file_paths.len, @errorName(err) });
         return err;
     };
     defer allocator.free(result);

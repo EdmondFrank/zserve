@@ -39,6 +39,23 @@ pub fn handleConnection(ctx: ConnectionContext) !void {
     var req_buf: [8192]u8 = undefined;
     var temp_writer = Io.Writer.fixed(&req_buf);
 
+    // Wait for data to be available before reading.
+    // This avoids EAGAIN panics from the Zig stdlib's netReadPosix when
+    // SO_RCVTIMEO is not set and the socket has no data yet (e.g. keep-alive
+    // connections where the browser opens a socket but doesn't send immediately).
+    var poll_fds = [_]std.posix.pollfd{
+        .{ .fd = ctx.stream.socket.handle, .events = std.posix.POLL.IN, .revents = 0 },
+    };
+    const poll_result = std.posix.poll(&poll_fds, 30000) catch {
+        return; // poll error, close connection
+    };
+    if (poll_result == 0) {
+        return; // 30s timeout, client didn't send anything
+    }
+    if (poll_fds[0].revents & (std.posix.POLL.ERR | std.posix.POLL.HUP) != 0) {
+        return; // connection error or hangup
+    }
+
     // Read request data using stream
     const n = stream_reader.interface.stream(&temp_writer, .limited(8192)) catch |err| {
         std.debug.print("Error reading from stream: {s}\n", .{@errorName(err)});
@@ -279,6 +296,154 @@ pub fn handleConnection(ctx: ConnectionContext) !void {
         git_view.serveCommitDiff(ctx.io, arena.allocator(), ctx.stream, resolved.dir, commit_hash) catch |err| {
             std.debug.print("Error serving commit diff: {s}\n", .{@errorName(err)});
         };
+        return;
+    }
+
+    // Handle git stage-batch endpoint (must be before /__git__/stage due to startsWith)
+    if (request.method == .POST and std.mem.startsWith(u8, request.path, "/__git__/stage-batch")) {
+        const query = if (std.mem.indexOf(u8, request.path, "?")) |qi| request.path[qi + 1 ..] else "";
+
+        const body = readRequestBody(arena.allocator(), &stream_reader, &request, request_raw) catch |err| {
+            if (err == error.RequestTooLarge) {
+                http.sendErrorResponse(ctx.stream, ctx.io, .payload_too_large, "Request body too large") catch {};
+            } else {
+                http.sendErrorResponse(ctx.stream, ctx.io, .bad_request, "Failed to read request body") catch {};
+            }
+            return;
+        };
+
+        const file_paths = extractJsonStringArray(arena.allocator(), body, "files") catch |err| {
+            std.debug.print("Error parsing files array: {s}\n", .{@errorName(err)});
+            http.sendErrorResponse(ctx.stream, ctx.io, .bad_request, "Missing or invalid 'files' array") catch {};
+            return;
+        };
+        defer {
+            for (file_paths) |fp| arena.allocator().free(fp);
+            arena.allocator().free(file_paths);
+        }
+
+        // Validate path traversal for each file
+        for (file_paths) |fp| {
+            if (url.hasTraversal(fp)) {
+                http.sendNotFound(ctx.stream, ctx.io) catch {};
+                return;
+            }
+        }
+
+        const resolved = resolveGitDir(ctx.io, arena.allocator(), ctx.root_dir, query);
+        defer if (resolved.must_close) resolved.dir.close(ctx.io);
+
+        git.stageFiles(ctx.io, arena.allocator(), resolved.dir, file_paths) catch |err| {
+            std.debug.print("Error staging files: {s}\n", .{@errorName(err)});
+            http.sendErrorResponse(ctx.stream, ctx.io, .internal_server_error, "Failed to stage files") catch {};
+            return;
+        };
+
+        try http.sendResponseHeaders(ctx.stream, ctx.io, .ok, &[_]struct { []const u8, []const u8 }{
+            .{ "Content-Type", "application/json" },
+        });
+        var write_buf_sb: [1024]u8 = undefined;
+        var stream_writer_sb = ctx.stream.writer(ctx.io, &write_buf_sb);
+        try stream_writer_sb.interface.writeAll("{\"success\":true}");
+        try stream_writer_sb.interface.flush();
+        return;
+    }
+
+    // Handle git unstage-batch endpoint (must be before /__git__/unstage due to startsWith)
+    if (request.method == .POST and std.mem.startsWith(u8, request.path, "/__git__/unstage-batch")) {
+        const query = if (std.mem.indexOf(u8, request.path, "?")) |qi| request.path[qi + 1 ..] else "";
+
+        const body = readRequestBody(arena.allocator(), &stream_reader, &request, request_raw) catch |err| {
+            if (err == error.RequestTooLarge) {
+                http.sendErrorResponse(ctx.stream, ctx.io, .payload_too_large, "Request body too large") catch {};
+            } else {
+                http.sendErrorResponse(ctx.stream, ctx.io, .bad_request, "Failed to read request body") catch {};
+            }
+            return;
+        };
+
+        const file_paths = extractJsonStringArray(arena.allocator(), body, "files") catch |err| {
+            std.debug.print("Error parsing files array: {s}\n", .{@errorName(err)});
+            http.sendErrorResponse(ctx.stream, ctx.io, .bad_request, "Missing or invalid 'files' array") catch {};
+            return;
+        };
+        defer {
+            for (file_paths) |fp| arena.allocator().free(fp);
+            arena.allocator().free(file_paths);
+        }
+
+        for (file_paths) |fp| {
+            if (url.hasTraversal(fp)) {
+                http.sendNotFound(ctx.stream, ctx.io) catch {};
+                return;
+            }
+        }
+
+        const resolved = resolveGitDir(ctx.io, arena.allocator(), ctx.root_dir, query);
+        defer if (resolved.must_close) resolved.dir.close(ctx.io);
+
+        git.unstageFiles(ctx.io, arena.allocator(), resolved.dir, file_paths) catch |err| {
+            std.debug.print("Error unstaging files: {s}\n", .{@errorName(err)});
+            http.sendErrorResponse(ctx.stream, ctx.io, .internal_server_error, "Failed to unstage files") catch {};
+            return;
+        };
+
+        try http.sendResponseHeaders(ctx.stream, ctx.io, .ok, &[_]struct { []const u8, []const u8 }{
+            .{ "Content-Type", "application/json" },
+        });
+        var write_buf_ub: [1024]u8 = undefined;
+        var stream_writer_ub = ctx.stream.writer(ctx.io, &write_buf_ub);
+        try stream_writer_ub.interface.writeAll("{\"success\":true}");
+        try stream_writer_ub.interface.flush();
+        return;
+    }
+
+    // Handle git restore-batch endpoint (must be before /__git__/restore due to startsWith)
+    if (request.method == .POST and std.mem.startsWith(u8, request.path, "/__git__/restore-batch")) {
+        const query = if (std.mem.indexOf(u8, request.path, "?")) |qi| request.path[qi + 1 ..] else "";
+
+        const body = readRequestBody(arena.allocator(), &stream_reader, &request, request_raw) catch |err| {
+            if (err == error.RequestTooLarge) {
+                http.sendErrorResponse(ctx.stream, ctx.io, .payload_too_large, "Request body too large") catch {};
+            } else {
+                http.sendErrorResponse(ctx.stream, ctx.io, .bad_request, "Failed to read request body") catch {};
+            }
+            return;
+        };
+
+        const file_paths = extractJsonStringArray(arena.allocator(), body, "files") catch |err| {
+            std.debug.print("Error parsing files array: {s}\n", .{@errorName(err)});
+            http.sendErrorResponse(ctx.stream, ctx.io, .bad_request, "Missing or invalid 'files' array") catch {};
+            return;
+        };
+        defer {
+            for (file_paths) |fp| arena.allocator().free(fp);
+            arena.allocator().free(file_paths);
+        }
+
+        for (file_paths) |fp| {
+            if (url.hasTraversal(fp)) {
+                http.sendNotFound(ctx.stream, ctx.io) catch {};
+                return;
+            }
+        }
+
+        const resolved = resolveGitDir(ctx.io, arena.allocator(), ctx.root_dir, query);
+        defer if (resolved.must_close) resolved.dir.close(ctx.io);
+
+        git.restoreFiles(ctx.io, arena.allocator(), resolved.dir, file_paths) catch |err| {
+            std.debug.print("Error restoring files: {s}\n", .{@errorName(err)});
+            http.sendErrorResponse(ctx.stream, ctx.io, .internal_server_error, "Failed to restore files") catch {};
+            return;
+        };
+
+        try http.sendResponseHeaders(ctx.stream, ctx.io, .ok, &[_]struct { []const u8, []const u8 }{
+            .{ "Content-Type", "application/json" },
+        });
+        var write_buf_rb: [1024]u8 = undefined;
+        var stream_writer_rb = ctx.stream.writer(ctx.io, &write_buf_rb);
+        try stream_writer_rb.interface.writeAll("{\"success\":true}");
+        try stream_writer_rb.interface.flush();
         return;
     }
 
@@ -774,6 +939,70 @@ fn extractJsonString(body: []const u8, key: []const u8) ?[]const u8 {
     return null;
 }
 
+/// Extract a string array from a JSON body by key.
+/// Looks for "key":["val1","val2",...] pattern. Returns owned slice of slices (allocated from `allocator`).
+fn extractJsonStringArray(allocator: std.mem.Allocator, body: []const u8, key: []const u8) ![][]const u8 {
+    // Build '"key":[' to search for
+    var needle_buf: [128]u8 = undefined;
+    if (key.len + 4 > needle_buf.len) return error.KeyTooLong;
+    needle_buf[0] = '"';
+    @memcpy(needle_buf[1 .. key.len + 1], key);
+    needle_buf[key.len + 1] = '"';
+    needle_buf[key.len + 2] = ':';
+    needle_buf[key.len + 3] = '[';
+    const needle = needle_buf[0 .. key.len + 4];
+
+    const start_idx = std.mem.indexOf(u8, body, needle) orelse return error.KeyNotFound;
+    var i = start_idx + needle.len;
+
+    var result = std.ArrayList([]const u8).initCapacity(allocator, 8) catch return error.OutOfMemory;
+    errdefer {
+        for (result.items) |s| allocator.free(s);
+        result.deinit(allocator);
+    }
+
+    while (i < body.len) {
+        // Skip whitespace and commas
+        while (i < body.len and (body[i] == ' ' or body[i] == ',' or body[i] == '\t' or body[i] == '\n' or body[i] == '\r')) i += 1;
+        if (i >= body.len) break;
+        if (body[i] == ']') break; // end of array
+        if (body[i] != '"') break; // not a string, stop
+
+        // Parse quoted string
+        i += 1; // skip opening quote
+        const val_start = i;
+        var unescaped = std.ArrayList(u8).initCapacity(allocator, 64) catch return error.OutOfMemory;
+        errdefer unescaped.deinit(allocator);
+
+        while (i < body.len) {
+            if (body[i] == '\\') {
+                i += 1;
+                if (i >= body.len) break;
+                switch (body[i]) {
+                    '"' => try unescaped.append(allocator, '"'),
+                    '\\' => try unescaped.append(allocator, '\\'),
+                    '/' => try unescaped.append(allocator, '/'),
+                    'n' => try unescaped.append(allocator, '\n'),
+                    't' => try unescaped.append(allocator, '\t'),
+                    'r' => try unescaped.append(allocator, '\r'),
+                    else => try unescaped.append(allocator, body[i]),
+                }
+                i += 1;
+            } else if (body[i] == '"') {
+                i += 1; // skip closing quote
+                break;
+            } else {
+                try unescaped.append(allocator, body[i]);
+                i += 1;
+            }
+        }
+        _ = val_start; // unused, we build unescaped
+        try result.append(allocator, try unescaped.toOwnedSlice(allocator));
+    }
+
+    return try result.toOwnedSlice(allocator);
+}
+
 /// Extract a query parameter value from a query string.
 /// Returns the raw (still-encoded) value, or null if not found.
 fn extractQueryParam(query: []const u8, key: []const u8) ?[]const u8 {
@@ -870,4 +1099,96 @@ fn resolveTerminalCwd(
     // Construct absolute path: root_path/rel_path
     const cwd = std.fmt.allocPrint(allocator, "{s}/{s}", .{ root_path, rel_path }) catch return root_path;
     return cwd;
+}
+
+test "extractJsonStringArray - basic array" {
+    const allocator = std.testing.allocator;
+    const body = "{\"files\":[\"src/main.zig\",\"src/handler.zig\"]}";
+    const result = try extractJsonStringArray(allocator, body, "files");
+    defer {
+        for (result) |s| allocator.free(s);
+        allocator.free(result);
+    }
+    try std.testing.expectEqual(@as(usize, 2), result.len);
+    try std.testing.expectEqualStrings("src/main.zig", result[0]);
+    try std.testing.expectEqualStrings("src/handler.zig", result[1]);
+}
+
+test "extractJsonStringArray - empty array" {
+    const allocator = std.testing.allocator;
+    const body = "{\"files\":[]}";
+    const result = try extractJsonStringArray(allocator, body, "files");
+    defer {
+        for (result) |s| allocator.free(s);
+        allocator.free(result);
+    }
+    try std.testing.expectEqual(@as(usize, 0), result.len);
+}
+
+test "extractJsonStringArray - single file" {
+    const allocator = std.testing.allocator;
+    const body = "{\"files\":[\"only.txt\"]}";
+    const result = try extractJsonStringArray(allocator, body, "files");
+    defer {
+        for (result) |s| allocator.free(s);
+        allocator.free(result);
+    }
+    try std.testing.expectEqual(@as(usize, 1), result.len);
+    try std.testing.expectEqualStrings("only.txt", result[0]);
+}
+
+test "extractJsonStringArray - escaped quotes in paths" {
+    const allocator = std.testing.allocator;
+    const body = "{\"files\":[\"path\\\"with\\\"quotes\"]}";
+    const result = try extractJsonStringArray(allocator, body, "files");
+    defer {
+        for (result) |s| allocator.free(s);
+        allocator.free(result);
+    }
+    try std.testing.expectEqual(@as(usize, 1), result.len);
+    try std.testing.expectEqualStrings("path\"with\"quotes", result[0]);
+}
+
+test "extractJsonStringArray - escaped backslash in paths" {
+    const allocator = std.testing.allocator;
+    const body = "{\"files\":[\"path\\\\with\\\\backslash\"]}";
+    const result = try extractJsonStringArray(allocator, body, "files");
+    defer {
+        for (result) |s| allocator.free(s);
+        allocator.free(result);
+    }
+    try std.testing.expectEqual(@as(usize, 1), result.len);
+    try std.testing.expectEqualStrings("path\\with\\backslash", result[0]);
+}
+
+test "extractJsonStringArray - key not found" {
+    const allocator = std.testing.allocator;
+    const body = "{\"other\":[\"file.txt\"]}";
+    const result = extractJsonStringArray(allocator, body, "files");
+    try std.testing.expectError(error.KeyNotFound, result);
+}
+
+test "extractJsonStringArray - paths with spaces" {
+    const allocator = std.testing.allocator;
+    const body = "{\"files\":[\"my file.txt\",\"another file.zig\"]}";
+    const result = try extractJsonStringArray(allocator, body, "files");
+    defer {
+        for (result) |s| allocator.free(s);
+        allocator.free(result);
+    }
+    try std.testing.expectEqual(@as(usize, 2), result.len);
+    try std.testing.expectEqualStrings("my file.txt", result[0]);
+    try std.testing.expectEqualStrings("another file.zig", result[1]);
+}
+
+test "extractJsonStringArray - paths with slashes" {
+    const allocator = std.testing.allocator;
+    const body = "{\"files\":[\"src/path/to/file.zig\"]}";
+    const result = try extractJsonStringArray(allocator, body, "files");
+    defer {
+        for (result) |s| allocator.free(s);
+        allocator.free(result);
+    }
+    try std.testing.expectEqual(@as(usize, 1), result.len);
+    try std.testing.expectEqualStrings("src/path/to/file.zig", result[0]);
 }
