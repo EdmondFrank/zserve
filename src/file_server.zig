@@ -6,6 +6,7 @@ const markdown = @import("markdown.zig");
 const ooxml_preview = @import("ooxml_preview.zig");
 const legacy_preview = @import("legacy_preview.zig");
 const pdf_preview = @import("pdf_preview.zig");
+const gherkin_preview = @import("gherkin_preview.zig");
 
 const BUFFER_SIZE = 64 * 1024;
 const MAX_PREVIEW_SIZE = 1024 * 1024; // 1MB max for preview files
@@ -88,6 +89,15 @@ pub fn serveFile(
     if (isMarkdownFile(mime_type) and file_size <= MAX_PREVIEW_SIZE) {
         serveMarkdownPreview(io, allocator, stream, file, path, dir_path, file_size) catch |err| {
             std.debug.print("Error serving Markdown preview: {s}, falling back to raw file\n", .{@errorName(err)});
+            try serveFullFile(io, stream, file, mime_type, filename, file_size);
+        };
+        return;
+    }
+
+    // Check if this is a Gherkin feature file within size limit
+    if (gherkin_preview.isGherkinFile(mime_type) and file_size <= MAX_PREVIEW_SIZE) {
+        serveGherkinPreview(io, allocator, stream, file, path, dir_path, file_size) catch |err| {
+            std.debug.print("Error serving Gherkin preview: {s}, falling back to raw file\n", .{@errorName(err)});
             try serveFullFile(io, stream, file, mime_type, filename, file_size);
         };
         return;
@@ -208,6 +218,43 @@ fn serveMarkdownPreview(
 
     // Use the markdown module to render the preview
     try markdown.renderMarkdownPreview(
+        io,
+        allocator,
+        stream,
+        file_path,
+        dir_path,
+        content[0..pos],
+        file_size,
+    );
+}
+
+/// Serve a Gherkin feature file with the structured Gherkin preview
+fn serveGherkinPreview(
+    io: Io,
+    allocator: std.mem.Allocator,
+    stream: Io.net.Stream,
+    file: Io.File,
+    file_path: []const u8,
+    dir_path: []const u8,
+    file_size: u64,
+) !void {
+    // Read file content into buffer
+    const content = try allocator.alloc(u8, @as(usize, @intCast(file_size)));
+    defer allocator.free(content);
+
+    var pos: usize = 0;
+    while (pos < file_size) {
+        const to_read = @min(BUFFER_SIZE, file_size - pos);
+        const n = file.readPositionalAll(io, content[pos .. pos + to_read], pos) catch |err| {
+            std.debug.print("Error reading file: {s}\n", .{@errorName(err)});
+            return err;
+        };
+        if (n == 0) break;
+        pos += n;
+    }
+
+    // Use the gherkin_preview module to render the preview
+    try gherkin_preview.renderGherkinPreview(
         io,
         allocator,
         stream,

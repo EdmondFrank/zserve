@@ -3,6 +3,7 @@ const Io = std.Io;
 
 pub const Task = struct {
     fn_ptr: *const fn (*anyopaque) anyerror!void,
+    cleanup_fn: *const fn (*anyopaque) void,
     arg: *anyopaque,
 };
 
@@ -54,6 +55,11 @@ pub const ThreadPool = struct {
             worker.detach();
         }
 
+        // Free any pending tasks that workers won't process
+        for (self.task_queue.items) |task| {
+            task.cleanup_fn(task.arg);
+        }
+
         // Clean up
         self.workers.deinit(self.allocator);
         self.task_queue.deinit(self.allocator);
@@ -79,10 +85,15 @@ pub const ThreadPool = struct {
                 defer typed_ctx.pool.allocator.destroy(typed_ctx);
                 try @call(.auto, func, .{typed_ctx.arg});
             }
+            fn cleanup(ctx: *anyopaque) void {
+                const typed_ctx: *TaskArg = @ptrCast(@alignCast(ctx));
+                typed_ctx.pool.allocator.destroy(typed_ctx);
+            }
         };
 
         const task = Task{
             .fn_ptr = wrapper.wrapper,
+            .cleanup_fn = wrapper.cleanup,
             .arg = task_arg,
         };
 

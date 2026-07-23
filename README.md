@@ -161,6 +161,7 @@ zserve/
 │   ├── ooxml_preview.zig  # Office Open XML preview (DOCX, XLSX, XLSM, PPTX)
 │   ├── legacy_preview.zig # Legacy Office preview (DOC, XLS, PPT)
 │   ├── pdf_preview.zig    # PDF preview via zpdf text extraction
+│   ├── gherkin_preview.zig # Gherkin feature file preview
 │   ├── git.zig            # Git command wrappers
 │   ├── git_view.zig       # Git status/diff HTML view
 │   ├── websocket.zig      # WebSocket protocol (RFC 6455)

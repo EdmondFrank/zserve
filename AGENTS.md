@@ -42,6 +42,7 @@ The codebase is organized into modular components:
 | `ooxml_preview.zig` | Office Open XML preview (DOCX, XLSX, PPTX) |
 | `legacy_preview.zig` | Legacy Office preview (DOC, XLS, PPT) |
 | `pdf_preview.zig` | PDF preview via zpdf text extraction |
+| `gherkin_preview.zig` | Gherkin feature file preview via cucumber/gherkin |
 | `url.zig` | URL encoding/decoding, path normalization |
 | `mime_types.zig` | MIME type detection from file extensions |
 | `logger.zig` | Request logging utilities |

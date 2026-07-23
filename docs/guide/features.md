@@ -108,6 +108,37 @@ If the PDF contains a `/Outlines` tree (bookmarks), the sidebar displays a navig
 
 PDFs that fail to parse display a fallback page with document metadata and a download button.
 
+## Gherkin Preview
+
+The server provides structured preview for Gherkin feature files (`.feature`, up to 1 MB) powered by [cucumber/gherkin](https://github.com/cucumber/gherkin), the official Gherkin parser.
+
+### Structured Rendering
+
+Feature files are parsed into an AST and rendered as a rich, structured view:
+
+- **Feature** — Name, description, and tags displayed in a prominent header card
+- **Background** — Visually distinct section with its steps
+- **Scenarios** — Individual cards with color-coded step keywords
+- **Scenario Outlines** — Examples rendered as HTML tables
+- **Rules** — Grouped sections containing their own backgrounds and scenarios
+- **Steps** — Color-coded by keyword: Given (blue), When (amber), Then (green), And/But (gray), `*` (purple)
+- **Data Tables** — Rendered as formatted HTML tables within steps
+- **Doc Strings** — Displayed in styled code blocks with optional media type
+
+### Statistics
+
+A summary bar shows scenario count, step count, and feature language.
+
+### View Modes
+
+- **Rendered view** — Structured Gherkin AST visualization
+- **Source view** — Syntax-highlighted source via highlight.js (`gherkin` language)
+- **Light/dark theme** — Toggle persisted to `localStorage`
+
+### Fallback
+
+Files that fail to parse display an error message with a hint to switch to Source view.
+
 ## Directory Listings
 
 When accessing a directory path, the server generates an HTML listing with:

@@ -6,6 +6,7 @@ const Args = struct {
     root_dir: Io.Dir,
     port: u16,
     host: []const u8,
+    host_allocated: bool,
     show_help: bool,
     enable_terminal: bool,
 };
@@ -42,6 +43,7 @@ pub fn parseArgs(allocator: std.mem.Allocator, io: Io, process_args: std.process
     var root_dir: Io.Dir = undefined;
     var port: u16 = 8080;
     var host: []const u8 = "127.0.0.1";
+    var host_allocated = false;
     var show_help = false;
     var enable_terminal = false;
 
@@ -100,6 +102,7 @@ pub fn parseArgs(allocator: std.mem.Allocator, io: Io, process_args: std.process
                 return error.InvalidArgument;
             };
             host = try allocator.dupe(u8, host_arg);
+            host_allocated = true;
         } else if (std.mem.eql(u8, arg, "--terminal")) {
             enable_terminal = true;
         } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) {
@@ -119,6 +122,7 @@ pub fn parseArgs(allocator: std.mem.Allocator, io: Io, process_args: std.process
             .root_dir = undefined,
             .port = port,
             .host = host,
+            .host_allocated = host_allocated,
             .show_help = true,
             .enable_terminal = false,
         };
@@ -136,6 +140,7 @@ pub fn parseArgs(allocator: std.mem.Allocator, io: Io, process_args: std.process
         .root_dir = root_dir,
         .port = port,
         .host = host,
+        .host_allocated = host_allocated,
         .show_help = false,
         .enable_terminal = enable_terminal,
     };

@@ -28,11 +28,13 @@ pub fn main(init: std.process.Init) !void {
 
     // If help was shown, just exit
     if (args.show_help) {
+        if (args.host_allocated) allocator.free(args.host);
         return;
     }
 
     defer {
         allocator.free(args.root_path);
+        if (args.host_allocated) allocator.free(args.host);
         args.root_dir.close(io);
     }
 

@@ -281,6 +281,7 @@ pub fn getMimeType(path: []const u8) []const u8 {
     // Markup types
     if (std.mem.eql(u8, ext, ".md")) return "text/markdown; charset=utf-8";
     if (std.mem.eql(u8, ext, ".org")) return "text/org; charset=utf-8";
+    if (std.mem.eql(u8, ext, ".feature")) return "text/x-gherkin; charset=utf-8";
 
     // Data types
     if (std.mem.eql(u8, ext, ".json")) return "application/json";
