@@ -17,6 +17,7 @@ const git_view = @import("git_view.zig");
 const git = @import("git.zig");
 const terminal = @import("terminal.zig");
 const terminal_view = @import("terminal_view.zig");
+const editor_view = @import("editor_view.zig");
 
 pub const ConnectionContext = struct {
     allocator: std.mem.Allocator,
@@ -788,6 +789,138 @@ pub fn handleConnection(ctx: ConnectionContext) !void {
             };
             return;
         }
+    }
+
+    // Handle editor save endpoint (POST /__edit__/save?file=path)
+    if (request.method == .POST and std.mem.startsWith(u8, request.path, "/__edit__/save")) {
+        const query = if (std.mem.indexOf(u8, request.path, "?")) |qi| request.path[qi + 1 ..] else "";
+        const file_encoded = extractQueryParam(query, "file") orelse "";
+
+        const file_path = url.decode(arena.allocator(), file_encoded) catch |err| {
+            std.debug.print("Error decoding edit save path: {s}\n", .{@errorName(err)});
+            http.sendBadRequest(ctx.stream, ctx.io, "Invalid URL encoding") catch {};
+            return;
+        };
+
+        if (url.hasTraversal(file_path)) {
+            http.sendNotFound(ctx.stream, ctx.io) catch {};
+            return;
+        }
+
+        // Normalize path (remove leading /)
+        const path = if (std.mem.startsWith(u8, file_path, "/"))
+            file_path[1..]
+        else
+            file_path;
+
+        // Read the request body (raw file content)
+        const body = readRequestBody(arena.allocator(), &stream_reader, &request, request_raw) catch |err| {
+            if (err == error.RequestTooLarge) {
+                http.sendErrorResponse(ctx.stream, ctx.io, .payload_too_large, "Request body too large (max 10MB)") catch {};
+            } else {
+                http.sendErrorResponse(ctx.stream, ctx.io, .bad_request, "Failed to read request body") catch {};
+            }
+            return;
+        };
+
+        // Write the body to the file (overwrite)
+        const file = ctx.root_dir.createFile(ctx.io, path, .{ .truncate = true }) catch |err| {
+            std.debug.print("Error opening file for writing: {s}\n", .{@errorName(err)});
+            http.sendErrorResponse(ctx.stream, ctx.io, .internal_server_error, "Failed to open file for writing") catch {};
+            return;
+        };
+        defer file.close(ctx.io);
+
+        // Write content
+        var write_buf_f: [4096]u8 = undefined;
+        var file_writer = file.writer(ctx.io, &write_buf_f);
+        file_writer.interface.writeAll(body) catch |err| {
+            std.debug.print("Error writing file: {s}\n", .{@errorName(err)});
+            http.sendErrorResponse(ctx.stream, ctx.io, .internal_server_error, "Failed to write file") catch {};
+            return;
+        };
+        file_writer.interface.flush() catch |err| {
+            std.debug.print("Error flushing file: {s}\n", .{@errorName(err)});
+            http.sendErrorResponse(ctx.stream, ctx.io, .internal_server_error, "Failed to flush file") catch {};
+            return;
+        };
+
+        // Return success JSON
+        try http.sendResponseHeaders(ctx.stream, ctx.io, .ok, &[_]struct { []const u8, []const u8 }{
+            .{ "Content-Type", "application/json" },
+        });
+        var write_buf_s: [1024]u8 = undefined;
+        var stream_writer_s = ctx.stream.writer(ctx.io, &write_buf_s);
+        try stream_writer_s.interface.writeAll("{\"success\":true}");
+        try stream_writer_s.interface.flush();
+        return;
+    }
+
+    // Handle editor page endpoint (GET /__edit__?file=path)
+    if (request.method == .GET and
+        (std.mem.eql(u8, request.path, "/__edit__") or
+            std.mem.eql(u8, request.path, "/__edit__/") or
+            std.mem.startsWith(u8, request.path, "/__edit__?")))
+    {
+        const query = if (std.mem.indexOf(u8, request.path, "?")) |qi| request.path[qi + 1 ..] else "";
+        const file_encoded = extractQueryParam(query, "file") orelse "";
+
+        const file_path = url.decode(arena.allocator(), file_encoded) catch |err| {
+            std.debug.print("Error decoding edit path: {s}\n", .{@errorName(err)});
+            http.sendBadRequest(ctx.stream, ctx.io, "Invalid URL encoding") catch {};
+            return;
+        };
+
+        if (url.hasTraversal(file_path)) {
+            http.sendNotFound(ctx.stream, ctx.io) catch {};
+            return;
+        }
+
+        // Normalize path (remove leading /)
+        const path = if (std.mem.startsWith(u8, file_path, "/"))
+            file_path[1..]
+        else
+            file_path;
+
+        // Read the file content
+        const file = ctx.root_dir.openFile(ctx.io, path, .{}) catch |err| {
+            std.debug.print("Error opening file for editing: {s}\n", .{@errorName(err)});
+            http.sendNotFound(ctx.stream, ctx.io) catch {};
+            return;
+        };
+        defer file.close(ctx.io);
+
+        // Check file size
+        const file_size = file.length(ctx.io) catch 0;
+        if (file_size > 2 * 1024 * 1024) {
+            http.sendErrorResponse(ctx.stream, ctx.io, .bad_request, "File too large for editing (max 2MB)") catch {};
+            return;
+        }
+
+        // Read file content using readPositionalAll (consistent with file_server.zig)
+        const content_buf = arena.allocator().alloc(u8, file_size) catch {
+            http.sendErrorResponse(ctx.stream, ctx.io, .internal_server_error, "Failed to allocate memory") catch {};
+            return;
+        };
+        var pos: usize = 0;
+        while (pos < file_size) {
+            const to_read = @min(4096, file_size - pos);
+            const bytes_read = file.readPositionalAll(ctx.io, content_buf[pos .. pos + to_read], pos) catch |err| {
+                std.debug.print("Error reading file: {s}\n", .{@errorName(err)});
+                http.sendErrorResponse(ctx.stream, ctx.io, .internal_server_error, "Failed to read file") catch {};
+                return;
+            };
+            if (bytes_read == 0) break;
+            pos += bytes_read;
+        }
+        const file_content = content_buf[0..pos];
+
+        // Serve the editor page
+        editor_view.serveEditorPage(ctx.io, ctx.stream, path, file_content) catch |err| {
+            std.debug.print("Error serving editor page: {s}\n", .{@errorName(err)});
+            http.sendErrorResponse(ctx.stream, ctx.io, .internal_server_error, "Failed to serve editor page") catch {};
+        };
+        return;
     }
 
     // URL decode the path

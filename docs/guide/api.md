@@ -280,3 +280,27 @@ curl "http://localhost:8080/__git__/commit-diff?hash=abc1234&root=my-project"
 ```
 
 Returns plain-text `git show` output for the specified commit.
+
+## Editor API
+
+The server provides a web-based code editor under `/__edit__/`. The editor page embeds file content inline and uses CodeMirror 6 from CDN for syntax highlighting.
+
+### Open Editor
+
+```bash
+curl "http://localhost:8080/__edit__?file=src/main.zig"
+```
+
+Returns the editor HTML page with file content embedded inline. The page loads CodeMirror 6 from CDN and initializes syntax highlighting based on the file extension.
+
+### Save File
+
+```bash
+curl -X POST "http://localhost:8080/__edit__/save?file=src/main.zig" \
+  -H "Content-Type: application/octet-stream" \
+  -d 'updated file content here'
+```
+
+Response: `{"success":true}`
+
+The save endpoint overwrites the file with the raw POST body. File paths are validated against path traversal (`..`), and the maximum file size for editing is 2 MB.

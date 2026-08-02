@@ -18,6 +18,7 @@ A fast, feature-rich HTTP file server written in Zig. Serves static files with a
 - 🗑️ **File deletion** — Delete individual files or bulk-delete multiple files with confirmation
 - ⬇️ **File download** — One-click download button for any file
 - ✂️ **Log truncation** — Truncate large log files in-place with confirmation
+- ✏️ **Web editor** — Browser-based code editor with syntax highlighting (CodeMirror 6), supporting 15+ languages
 
 ### Previews
 - 📝 **Markdown preview** — Rendered preview with table of contents, syntax highlighting, and dark mode
@@ -151,6 +152,7 @@ zserve/
 │   ├── handler.zig        # HTTP request routing
 │   ├── http.zig           # HTTP protocol utilities
 │   ├── directory.zig      # Directory listing generation
+│   ├── editor_view.zig    # Web-based code editor (CodeMirror 6)
 │   ├── file_server.zig    # File serving with Range support
 │   ├── upload.zig         # File upload handling
 │   ├── delete.zig         # File/directory deletion

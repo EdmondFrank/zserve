@@ -159,6 +159,39 @@ When accessing a directory path, the server generates an HTML listing with:
 </ul>
 ```
 
+## Web Editor
+
+A browser-based code editor for text files, powered by [CodeMirror 6](https://codemirror.net/) loaded from CDN.
+
+### Accessing
+
+- Click the ✏️ Edit button next to any text file in directory listings
+- Navigate to `/__edit__?file=path` directly
+
+### Features
+
+| Feature | Description |
+|---------|-------------|
+| **CodeMirror 6** | Full code editor with syntax highlighting, bracket matching, code folding, search, auto-indent, and multiple cursors |
+| **Language support** | JavaScript/TypeScript, JSON, HTML, CSS, Python, Markdown, SQL, XML, Go, Rust, Java, PHP, YAML, C/C++ (auto-detected from file extension) |
+| **Solarized Dark theme** | Consistent with the web terminal's color palette |
+| **Inline content** | File content embedded in the HTML page; no separate API call needed to load |
+| **Save** | `Ctrl+S` / `Cmd+S` or Save button sends raw body to `/__edit__/save`; toast notifications for success/error |
+| **Dirty state tracking** | Status indicator shows Ready / Modified / Saving / Saved / Error states |
+| **File size limit** | Maximum 2 MB for editing |
+
+### Architecture
+
+```
+Browser (CodeMirror 6)  ←──HTTP──→  ZServe  ←──File I/O──→  Filesystem
+```
+
+| Component | Description |
+|-----------|-------------|
+| `/__edit__` | Editor HTML page with file content embedded inline (`?file=path`) |
+| `/__edit__/save` | Save endpoint — writes raw POST body to file (`?file=path`) |
+| `editor_view.zig` | HTML page generator with CodeMirror 6 from CDN, Solarized Dark theme |
+
 ## Range Requests
 
 The server supports HTTP Range requests for partial content delivery, enabling:

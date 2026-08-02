@@ -157,6 +157,10 @@ pub fn listDirectory(
         \\      --download-btn-border: #ddd6fe;
         \\      --download-btn-color: #7c3aed;
         \\      --download-btn-hover-bg: #ddd6fe;
+        \\      --edit-btn-bg: #e0f2fe;
+        \\      --edit-btn-border: #bae6fd;
+        \\      --edit-btn-color: #0284c7;
+        \\      --edit-btn-hover-bg: #bae6fd;
         \\      --theme-toggle-bg: #f1f5f9;
         \\      --theme-toggle-color: #475569;
         \\      --theme-toggle-border: #e2e8f0;
@@ -198,6 +202,10 @@ pub fn listDirectory(
         \\        --download-btn-border: #5b21b6;
         \\        --download-btn-color: #a78bfa;
         \\        --download-btn-hover-bg: #5b21b6;
+        \\        --edit-btn-bg: #0c4a6e;
+        \\        --edit-btn-border: #075985;
+        \\        --edit-btn-color: #38bdf8;
+        \\        --edit-btn-hover-bg: #075985;
         \\        --theme-toggle-bg: #21262d;
         \\        --theme-toggle-color: #c9d1d9;
         \\        --theme-toggle-border: #30363d;
@@ -234,6 +242,10 @@ pub fn listDirectory(
         \\      --theme-toggle-bg: #21262d;
         \\      --theme-toggle-color: #c9d1d9;
         \\      --theme-toggle-border: #30363d;
+        \\      --edit-btn-bg: #0c4a6e;
+        \\      --edit-btn-border: #075985;
+        \\      --edit-btn-color: #38bdf8;
+        \\      --edit-btn-hover-bg: #075985;
         \\    }
         \\    body { font-family: sans-serif; margin: 2em; background-color: var(--bg-color); color: var(--text-color); transition: background-color 0.3s, color 0.3s; }
         \\    .directory { font-weight: bold; color: var(--link-color); }
@@ -271,6 +283,9 @@ pub fn listDirectory(
         \\    .download-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; background: var(--download-btn-bg); border: 1px solid var(--download-btn-border); border-radius: 6px; color: var(--download-btn-color); font-size: 14px; cursor: pointer; transition: all 0.2s; margin-left: 8px; }
         \\    .download-btn:hover { background: var(--download-btn-hover-bg); transform: scale(1.05); }
         \\    .download-btn:active { transform: scale(0.95); }
+        \\    .edit-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; background: var(--edit-btn-bg); border: 1px solid var(--edit-btn-border); border-radius: 6px; color: var(--edit-btn-color); font-size: 14px; cursor: pointer; transition: all 0.2s; margin-left: 8px; }
+        \\    .edit-btn:hover { background: var(--edit-btn-hover-bg); transform: scale(1.05); }
+        \\    .edit-btn:active { transform: scale(0.95); }
         \\    .bulk-actions { display: flex; align-items: center; gap: 12px; margin: 1em 0; padding: 0.8em 1em; background: var(--bulk-actions-bg); border-radius: 8px; border: 1px solid var(--border-color); }
         \\    .bulk-actions input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; accent-color: #3b82f6; }
         \\    .bulk-actions label { cursor: pointer; font-size: 14px; color: var(--filename-color); user-select: none; }
@@ -761,6 +776,13 @@ fn sendDirEntry(
         defer allocator.free(url_encoded_path);
         try writer.writeAll(url_encoded_path);
         try writer.writeAll("'\" title=\"Download file\">⬇️</button>");
+
+        // Add Edit button for text files
+        if (!is_dir and isTextFile(entry.name)) {
+            try writer.writeAll("<button class=\"edit-btn\" onclick=\"window.location.href='/__edit__?file=");
+            try writer.writeAll(url_encoded_path);
+            try writer.writeAll("'\" title=\"Edit file\">✏️</button>");
+        }
 
         // Add Tail button for text files
         if (!is_dir and isTextFile(entry.name)) {

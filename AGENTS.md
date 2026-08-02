@@ -37,6 +37,7 @@ The codebase is organized into modular components:
 | `handler.zig` | HTTP connection handling, request routing |
 | `http.zig` | HTTP protocol parsing, response generation |
 | `directory.zig` | Directory listing HTML generation |
+| `editor_view.zig` | Web-based code editor HTML page (CodeMirror 6 from CDN) |
 | `file_server.zig` | File serving with Range request support |
 | `markdown.zig` | Markdown preview rendering |
 | `ooxml_preview.zig` | Office Open XML preview (DOCX, XLSX, PPTX) |
@@ -83,6 +84,10 @@ main.zig
                     ├── /__git__ → git_view.serveGitView() (status, diffs, multi-select batch ops)
                     │       │
                     │       └── git.getGitStatus() / git.stageFiles() / git.unstageFiles() / etc.
+                    │
+                    ├── /__edit__ → editor_view.serveEditorPage() (CodeMirror 6 editor)
+                    │
+                    ├── /__edit__/save → Write file content (POST body)
                     │
                     ├── root_dir.openDir() → Try as directory
                     │       │
@@ -250,6 +255,41 @@ Browser (Git View HTML)  ←──HTTP/AJAX──→  ZServe  ←──git CLI�
 - **Batch efficiency** — Batch endpoints use a single `git add`/`git reset`/`git restore` command for all selected files
 - **Subdirectory support** — Auto-detects Git root by walking up parent directories (`findGitRoot`)
 - **Git root above root_dir** — Supports repositories where `.git` is above the served root via `git_root_abs` parameter
+- **Path traversal protection** — All file paths validated with `url.hasTraversal()`
+
+### Web Editor (CodeMirror Integration)
+
+The web editor provides a browser-based code editor accessible at `/__edit__` for text files within the served root directory.
+
+**Accessing**: Click the ✏️ Edit button next to any text file in directory listings, or navigate to `/__edit__?file=path` directly.
+
+**Architecture**:
+
+```
+Browser (CodeMirror 6)  ←──HTTP──→  ZServe  ←──File I/O──→  Filesystem
+```
+
+**Key modules**:
+
+- `editor_view.zig` — HTML page generator with CodeMirror 6 loaded from CDN (esm.sh), Solarized Dark theme, inline file content embedding
+- `handler.zig` — Request routing for `GET /__edit__` and `POST /__edit__/save`
+
+**Endpoints**:
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/__edit__` | GET | Editor HTML page with file content embedded inline (`?file=path`) |
+| `/__edit__/save` | POST | Save file content (raw body, `?file=path`) |
+
+**Features**:
+
+- **CodeMirror 6** — Full code editor with syntax highlighting, bracket matching, code folding, search, auto-indent, and multiple cursors
+- **Language support** — JavaScript/TypeScript, JSON, HTML, CSS, Python, Markdown, SQL, XML, Go, Rust, Java, PHP, YAML, C/C++ (auto-detected from file extension)
+- **Solarized Dark theme** — Consistent with the web terminal's color palette
+- **Inline content** — File content embedded in the HTML page; no separate API call needed to load
+- **Save** — `Ctrl+S` / `Cmd+S` or Save button sends raw body to `/__edit__/save`; toast notifications for success/error
+- **Dirty state tracking** — Status indicator shows Ready/Modified/Saving/Saved/Error states
+- **File size limit** — Maximum 2 MB for editing
 - **Path traversal protection** — All file paths validated with `url.hasTraversal()`
 
 ## Testing
