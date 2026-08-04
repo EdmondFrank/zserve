@@ -16,6 +16,7 @@ pub fn isGherkinFile(mime_type: []const u8) bool {
 ///   {4s} = mime type
 ///   {5s} = raw gherkin content (JS-escaped for parsing)
 ///   {6s} = raw gherkin content (HTML-escaped for source view)
+///   {7s} = edit URL (link to the web editor)
 pub const gherkin_preview_template =
     \\<!DOCTYPE html>
     \\<html lang="en">
@@ -180,6 +181,18 @@ pub const gherkin_preview_template =
     \\      transition: all 0.2s;
     \\    }}
     \\    .header-btn:hover {{ background: var(--btn-hover-bg); }}
+    \\    .edit-btn {{
+    \\      padding: 8px 12px;
+    \\      background: var(--btn-bg);
+    \\      border: 1px solid var(--btn-border);
+    \\      border-radius: 6px;
+    \\      color: var(--header-text);
+    \\      text-decoration: none;
+    \\      font-size: 0.875rem;
+    \\      cursor: pointer;
+    \\      transition: all 0.2s;
+    \\    }}
+    \\    .edit-btn:hover {{ background: var(--btn-hover-bg); }}
     \\    .container {{
     \\      max-width: 1200px;
     \\      margin: 0 auto;
@@ -445,6 +458,7 @@ pub const gherkin_preview_template =
     \\          <span>{4s}</span>
     \\          <span>{3s}</span>
     \\        </div>
+    \\        <a href="{7s}" class="edit-btn" target="_blank" title="Edit in editor">✏️ Edit</a>
     \\        <button class="header-btn" onclick="toggleView()" id="viewToggle">📝 Source</button>
     \\        <button class="header-btn" onclick="toggleTheme()" id="themeToggle">🌙 Dark</button>
     \\      </div>
@@ -925,6 +939,12 @@ pub fn renderGherkinPreview(
     }
     const html_filename = html_filename_buf[0..html_filename_len];
 
+    // Build edit URL for the web editor
+    const encoded_path = try url.encode(allocator, file_path);
+    defer allocator.free(encoded_path);
+    const edit_href = try std.fmt.allocPrint(allocator, "/__edit__?file={s}", .{encoded_path});
+    defer allocator.free(edit_href);
+
     // Write the HTML response
     try stream_writer.interface.print(gherkin_preview_template, .{
         html_filename, // {0s} - page title
@@ -934,6 +954,7 @@ pub fn renderGherkinPreview(
         "text/x-gherkin", // {4s} - mime type
         escaped_content, // {5s} - raw gherkin content (JS-escaped)
         html_escaped_content, // {6s} - raw gherkin content (HTML-escaped)
+        edit_href, // {7s} - edit URL
     });
 
     try stream_writer.interface.flush();

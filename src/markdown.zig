@@ -11,6 +11,7 @@ const url = @import("url.zig");
 ///   {4s} = mime type
 ///   {5s} = raw markdown content (JS-escaped for rendering)
 ///   {6s} = raw markdown content (HTML-escaped for source view)
+///   {7s} = edit URL (link to the web editor)
 pub const markdown_preview_template =
     \\<!DOCTYPE html>
     \\<html lang="en">
@@ -243,6 +244,18 @@ pub const markdown_preview_template =
     \\      transition: all 0.2s;
     \\    }}
     \\    .theme-toggle:hover {{ background: rgba(255,255,255,0.2); }}
+    \\    .edit-btn {{
+    \\      padding: 8px 16px;
+    \\      background: rgba(255,255,255,0.15);
+    \\      border: 1px solid rgba(255,255,255,0.25);
+    \\      border-radius: 6px;
+    \\      color: var(--header-text);
+    \\      text-decoration: none;
+    \\      font-size: 0.875rem;
+    \\      font-weight: 500;
+    \\      transition: all 0.2s;
+    \\    }}
+    \\    .edit-btn:hover {{ background: rgba(255,255,255,0.25); transform: translateY(-1px); }}
     \\    .container {{
     \\      max-width: 1400px;
     \\      margin: 0 auto;
@@ -602,6 +615,7 @@ pub const markdown_preview_template =
     \\            <span>📄</span> Source
     \\          </button>
     \\        </div>
+    \\        <a href="{7s}" class="edit-btn" target="_blank" title="Edit in editor">✏️ Edit</a>
     \\        <button class="theme-toggle" onclick="toggleTheme()" id="themeToggle">🌙 Dark</button>
     \\      </div>
     \\    </div>
@@ -1020,6 +1034,12 @@ pub fn renderMarkdownPreview(
     }
     const html_filename = html_filename_buf[0..html_filename_len];
 
+    // Build edit URL for the web editor
+    const encoded_path = try url.encode(allocator, file_path);
+    defer allocator.free(encoded_path);
+    const edit_href = try std.fmt.allocPrint(allocator, "/__edit__?file={s}", .{encoded_path});
+    defer allocator.free(edit_href);
+
     // Write the HTML response
     try stream_writer.interface.print(markdown_preview_template, .{
         html_filename, // {0s} - page title
@@ -1029,6 +1049,7 @@ pub fn renderMarkdownPreview(
         "text/markdown", // {4s} - mime type
         escaped_content, // {5s} - raw markdown content (JS-escaped for rendering)
         html_escaped_content, // {6s} - raw markdown content (HTML-escaped for source view)
+        edit_href, // {7s} - edit URL
     });
 
     try stream_writer.interface.flush();

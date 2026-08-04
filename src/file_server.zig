@@ -1,6 +1,7 @@
 const std = @import("std");
 const Io = std.Io;
 const http = @import("http.zig");
+const url = @import("url.zig");
 const mime_types = @import("mime_types.zig");
 const markdown = @import("markdown.zig");
 const ooxml_preview = @import("ooxml_preview.zig");
@@ -132,7 +133,7 @@ pub fn serveFile(
 
     // Check if this is a previewable file (JSON/YAML/TOML) within size limit
     if (isPreviewableFile(mime_type) and file_size <= MAX_PREVIEW_SIZE) {
-        servePreview(io, allocator, stream, file, mime_type, filename, file_size) catch |err| {
+        servePreview(io, allocator, stream, file, mime_type, filename, path, file_size) catch |err| {
             std.debug.print("Error serving preview: {s}, falling back to raw file\n", .{@errorName(err)});
             try serveFullFile(io, stream, file, mime_type, filename, file_size);
         };
@@ -399,6 +400,7 @@ fn servePreview(
     file: Io.File,
     mime_type: []const u8,
     filename: []const u8,
+    file_path: []const u8,
     file_size: u64,
 ) !void {
     // Read file content into buffer
@@ -633,6 +635,18 @@ fn servePreview(
         \\      transition: all 0.2s;
         \\    }}
         \\    .theme-toggle:hover {{ background: rgba(255,255,255,0.2); }}
+        \\    .edit-btn {{
+        \\      padding: 8px 16px;
+        \\      background: rgba(255,255,255,0.15);
+        \\      border: 1px solid rgba(255,255,255,0.25);
+        \\      border-radius: 6px;
+        \\      color: var(--header-text);
+        \\      text-decoration: none;
+        \\      font-size: 0.875rem;
+        \\      font-weight: 500;
+        \\      transition: all 0.2s;
+        \\    }}
+        \\    .edit-btn:hover {{ background: rgba(255,255,255,0.25); }}
         \\    .container {{
         \\      max-width: 1400px;
         \\      margin: 0 auto;
@@ -690,6 +704,7 @@ fn servePreview(
         \\          <span>{s}</span>
         \\          <span>{d} bytes</span>
         \\        </div>
+        \\        <a href="{7s}" class="edit-btn" target="_blank" title="Edit in editor">✏️ Edit</a>
         \\        <button class="theme-toggle" onclick="toggleTheme()" id="themeToggle">🌙 Dark</button>
         \\      </div>
         \\    </div>
@@ -749,6 +764,12 @@ fn servePreview(
     // Get language-specific highlight.js scripts
     const hljs_scripts = getHighlightJsScripts(lang);
 
+    // Build edit URL for the web editor
+    const encoded_path = try url.encode(allocator, file_path);
+    defer allocator.free(encoded_path);
+    const edit_href = try std.fmt.allocPrint(allocator, "/__edit__?file={s}", .{encoded_path});
+    defer allocator.free(edit_href);
+
     const html = try std.fmt.allocPrint(allocator, html_template, .{
         filename, // {0s} - page title
         hljs_scripts, // {1s} - language-specific scripts
@@ -757,6 +778,7 @@ fn servePreview(
         file_size, // {4d} - file size
         lang, // {5s} - language class
         escaped.items, // {6s} - escaped code content
+        edit_href, // {7s} - edit URL
     });
     defer allocator.free(html);
 
