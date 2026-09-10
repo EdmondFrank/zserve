@@ -36,6 +36,7 @@ pub fn listDirectory(
     dir_path: []const u8,
     root_dir: Io.Dir,
     enable_terminal: bool,
+    weather_banner: ?[]const u8,
 ) !void {
     var dir = try root_dir.openDir(io, dir_path, .{
         .iterate = true,
@@ -302,6 +303,12 @@ pub fn listDirectory(
         \\    .terminal-toggle { position: fixed; top: 20px; right: 160px; display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); border: 1px solid #334155; border-radius: 6px; color: #38bdf8; font-size: 14px; cursor: pointer; transition: all 0.2s; z-index: 2000; text-decoration: none; }
         \\    .terminal-toggle:hover { transform: scale(1.05); box-shadow: 0 0 12px rgba(56, 189, 248, 0.4); }
         \\    .terminal-toggle:active { transform: scale(0.95); }
+        \\    .weather-banner { display: inline-flex; align-items: center; gap: 10px; margin: 0.2em 0 1.2em; padding: 0.6em 1.1em; background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); border: 1px solid #7dd3fc; border-radius: 10px; color: #075985; font-size: 14px; font-weight: 500; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+        \\    .weather-banner .weather-place { opacity: 0.85; }
+        \\    @media (prefers-color-scheme: dark) {
+        \\      .weather-banner { background: linear-gradient(135deg, #0c4a6e 0%, #075985 100%); border-color: #0e7490; color: #bae6fd; }
+        \\    }
+        \\    body.dark-mode .weather-banner { background: linear-gradient(135deg, #0c4a6e 0%, #075985 100%); border-color: #0e7490; color: #bae6fd; }
         \\    .toast-container { position: fixed; top: 20px; right: 20px; z-index: 1000; display: flex; flex-direction: column; gap: 10px; }
         \\    .toast { padding: 16px 20px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); display: flex; align-items: center; gap: 12px; min-width: 300px; max-width: 450px; animation: slideIn 0.3s ease; transition: all 0.3s ease; }
         \\    .toast.success { background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; }
@@ -558,6 +565,13 @@ pub fn listDirectory(
     }
 
     try stream_writer.interface.writeAll("</h1>\n");
+
+    // Render the weather banner (if a banner was fetched at startup)
+    if (weather_banner) |banner_text| {
+        try stream_writer.interface.writeAll("  <div class=\"weather-banner\">");
+        try stream_writer.interface.writeAll(banner_text);
+        try stream_writer.interface.writeAll("</div>\n");
+    }
 
     // Add upload form with pretty button
     try stream_writer.interface.writeAll(

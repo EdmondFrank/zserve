@@ -205,6 +205,8 @@ pub fn serveGitView(io: Io, allocator: std.mem.Allocator, stream: Io.net.Stream,
         \\    @media (max-width: 700px) {
         \\      .layout { flex-direction: column; height: auto; min-height: 100vh; }
         \\      .sidebar { width: 100%; max-width: 100%; height: auto; max-height: 50vh; border-right: none; border-bottom: 1px solid var(--border); overflow-y: auto; flex-shrink: 0; }
+        \\      .sidebar > .file-list-container { flex: 0 0 auto; max-height: none; overflow: visible; }
+        \\      .sidebar .file-list { flex: none; overflow: visible; }
         \\      .diff-panel { flex: 1; min-height: 50vh; }
         \\      .sidebar-header { padding: 12px 16px; font-size: 14px; min-height: 44px; }
         \\      .file-item { padding: 12px 16px; min-height: 44px; }

@@ -9,6 +9,7 @@ const Args = struct {
     host_allocated: bool,
     show_help: bool,
     enable_terminal: bool,
+    enable_weather: bool,
 };
 
 /// Print help message
@@ -21,6 +22,7 @@ fn printHelp(exe_name: []const u8) void {
         \\  --port PORT, -p PORT Port to listen on (default: 8080)
         \\  --host HOST, -H HOST Host to bind to (default: 127.0.0.1)
         \\  --terminal           Enable web terminal (WARNING: grants shell access)
+        \\  --weather            Show current-location weather banner on directory pages
         \\  --help, -h           Show this help message
         \\
         \\Examples:
@@ -46,6 +48,7 @@ pub fn parseArgs(allocator: std.mem.Allocator, io: Io, process_args: std.process
     var host_allocated = false;
     var show_help = false;
     var enable_terminal = false;
+    var enable_weather = false;
 
     // Parse arguments
     while (args_iter.next()) |arg| {
@@ -105,6 +108,8 @@ pub fn parseArgs(allocator: std.mem.Allocator, io: Io, process_args: std.process
             host_allocated = true;
         } else if (std.mem.eql(u8, arg, "--terminal")) {
             enable_terminal = true;
+        } else if (std.mem.eql(u8, arg, "--weather")) {
+            enable_weather = true;
         } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) {
             printHelp(exe_name);
             show_help = true;
@@ -125,6 +130,7 @@ pub fn parseArgs(allocator: std.mem.Allocator, io: Io, process_args: std.process
             .host_allocated = host_allocated,
             .show_help = true,
             .enable_terminal = false,
+            .enable_weather = false,
         };
     }
 
@@ -143,5 +149,6 @@ pub fn parseArgs(allocator: std.mem.Allocator, io: Io, process_args: std.process
         .host_allocated = host_allocated,
         .show_help = false,
         .enable_terminal = enable_terminal,
+        .enable_weather = enable_weather,
     };
 }

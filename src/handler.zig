@@ -26,6 +26,7 @@ pub const ConnectionContext = struct {
     root_dir: Io.Dir,
     root_path: []const u8,
     enable_terminal: bool,
+    weather_banner: ?[]const u8,
 };
 
 /// Handle a connection
@@ -943,7 +944,7 @@ pub fn handleConnection(ctx: ConnectionContext) !void {
     // Try to open as directory first (follow symlinks to support symlinked directories)
     if (ctx.root_dir.openDir(ctx.io, path_to_open, .{ .iterate = true, .follow_symlinks = true })) |dir| {
         defer dir.close(ctx.io);
-        directory.listDirectory(ctx.io, arena.allocator(), ctx.stream, path_to_open, ctx.root_dir, ctx.enable_terminal) catch |err| {
+        directory.listDirectory(ctx.io, arena.allocator(), ctx.stream, path_to_open, ctx.root_dir, ctx.enable_terminal, ctx.weather_banner) catch |err| {
             std.debug.print("Error listing directory: {s}\n", .{@errorName(err)});
         };
         return;

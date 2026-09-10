@@ -5,6 +5,7 @@ const params = @import("params.zig");
 const ServerContext = @import("server_context.zig").ServerContext;
 const handler = @import("handler.zig");
 const ThreadPool = @import("thread_pool.zig").ThreadPool;
+const weather = @import("weather.zig");
 
 /// Wrapper function for handling connections in the thread pool
 fn handleConnectionWrapper(ctx: handler.ConnectionContext) !void {
@@ -37,6 +38,12 @@ pub fn main(init: std.process.Init) !void {
         if (args.host_allocated) allocator.free(args.host);
         args.root_dir.close(io);
     }
+
+    // Weather banner string (immutable, shared read-only to worker threads).
+    // Freed after the thread pool is torn down so in-flight requests can always
+    // reference it safely.
+    var weather_banner: ?[]const u8 = null;
+    defer if (weather_banner) |banner| allocator.free(banner);
 
     // Create server context
     var server_ctx = ServerContext.init(allocator, args.root_dir);
@@ -72,6 +79,18 @@ pub fn main(init: std.process.Init) !void {
 
     std.debug.print("Server listening on http://{s}:{d}\n", .{ args.host, args.port });
     std.debug.print("Serving from root directory: {s}\n", .{args.root_path});
+
+    // Fetch the current-location weather banner once at startup (if enabled).
+    // Done after the listener is bound so a slow/failed outbound request never
+    // blocks startup. On failure the banner is simply omitted.
+    if (args.enable_weather) {
+        weather_banner = weather.fetchWeather(allocator, io) catch null;
+        if (weather_banner) |banner| {
+            std.debug.print("🌤️  Weather banner: {s}\n", .{banner});
+        } else {
+            std.debug.print("⚠️  Weather fetch failed; banner will be omitted.\n", .{});
+        }
+    }
 
     if (args.enable_terminal) {
         std.debug.print("\n⚠️  WARNING: Web terminal is ENABLED!\n", .{});
@@ -120,6 +139,7 @@ pub fn main(init: std.process.Init) !void {
             .root_dir = args.root_dir,
             .root_path = args.root_path,
             .enable_terminal = args.enable_terminal,
+            .weather_banner = weather_banner,
         };
 
         // Submit connection to thread pool for concurrent handling
