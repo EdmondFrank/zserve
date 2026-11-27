@@ -156,7 +156,7 @@ pub fn sendResponseHeaders(
 
     // Build status line directly
     try msg.appendSlice(allocator, "HTTP/1.1 ");
-    const status_code = @intFromEnum(status);
+    const status_code = @backingInt(status);
     switch (status_code) {
         200 => try msg.appendSlice(allocator, "200 OK\r\n"),
         206 => try msg.appendSlice(allocator, "206 Partial Content\r\n"),
@@ -194,7 +194,7 @@ pub fn sendErrorResponse(stream: Io.net.Stream, io: Io, status: StatusCode, mess
 
     var msg = std.ArrayList(u8).initCapacity(allocator, 512) catch return;
     try msg.appendSlice(allocator, "<html><body><h1>");
-    const status_line = std.fmt.bufPrint(buf[0..50], "{d} {s}", .{ @intFromEnum(status), status.toText() }) catch return;
+    const status_line = std.fmt.bufPrint(buf[0..50], "{d} {s}", .{ @backingInt(status), status.toText() }) catch return;
     try msg.appendSlice(allocator, status_line);
     try msg.appendSlice(allocator, "</h1><p>");
     try msg.appendSlice(allocator, message);

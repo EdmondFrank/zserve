@@ -2,7 +2,7 @@
     .name = .zserve,
     .fingerprint = 0xba39e5b3d225f618,
     .version = "0.1.0",
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.0",
     .paths = .{
         "build.zig",
         "build.zig.zon",
@@ -10,12 +10,12 @@
     },
     .dependencies = .{
         .nanoxml = .{
-            .url = "https://gh-proxy.com/https://github.com/justrach/nanoxml/archive/refs/tags/v0.0.2.tar.gz",
-            .hash = "nanoxml-0.0.2-C0H8DgL2BAAXReJ3SwOyNMyiAnF2J6zQkg34IFgFokag",
+            .url = "https://github.com/EdmondFrank/nanoxml/archive/refs/tags/v0.0.3.tar.gz",
+            .hash = "nanoxml-0.0.3-C0H8Dv33BABheblI1s8qiGIiPOJWfRnz6E_bDwKDmNUk",
         },
         .zpdf = .{
-            .url = "https://gh-proxy.com/https://github.com/EdmondFrank/zpdf/archive/b6d97c7fe34aba5d98268befb15e91247f55c86e.tar.gz",
-            .hash = "zpdf-0.1.0-55VlARZvCABYGpCR-wJWhw0JmV8-0lQIM-X8w1IEOvHL",
+            .url = "https://github.com/EdmondFrank/zpdf/archive/refs/tags/v0.1.1.tar.gz",
+            .hash = "zpdf-0.1.1-55VlAQdvCACRu0ELgQLi5TwXBzCwd3sFTY1BN3c85l_v",
         },
     },
 }

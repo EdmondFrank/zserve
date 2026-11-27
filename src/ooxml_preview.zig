@@ -533,7 +533,7 @@ fn renderDocxPreview(
     };
     defer pkg.deinit();
 
-    var wd = nanoxml.ooxml.WordDocument.open(&pkg) catch {
+    const wd = nanoxml.ooxml.WordDocument.open(&pkg) catch {
         try renderFallback(io, allocator, stream, file_path, dir_path, file_size, "DOCX", "Not a valid Word document");
         return;
     };
@@ -560,7 +560,7 @@ fn renderDocxPreview(
     defer allocator.free(escaped);
 
     // Also extract remaining images for gallery fallback
-    var images = extractMediaImages(&pkg, allocator) catch std.ArrayList(ImageInfo){};
+    var images = extractMediaImages(&pkg, allocator) catch std.ArrayList(ImageInfo).empty;
     defer {
         for (images.items) |img| allocator.free(img.base64_data);
         images.deinit(allocator);
@@ -691,7 +691,7 @@ fn renderXlsxPreview(
     }
 
     // Extract embedded images
-    var images = extractMediaImages(&pkg, allocator) catch std.ArrayList(ImageInfo){};
+    var images = extractMediaImages(&pkg, allocator) catch std.ArrayList(ImageInfo).empty;
     defer {
         for (images.items) |img| allocator.free(img.base64_data);
         images.deinit(allocator);
@@ -795,7 +795,7 @@ fn renderPptxPreview(
     };
     defer pkg.deinit();
 
-    var pres = nanoxml.ooxml.Presentation.open(&pkg) catch {
+    const pres = nanoxml.ooxml.Presentation.open(&pkg) catch {
         try renderFallback(io, allocator, stream, file_path, dir_path, file_size, "PPTX", "Not a valid presentation");
         return;
     };
@@ -836,7 +836,7 @@ fn renderPptxPreview(
     }
 
     // Extract embedded images for gallery fallback
-    var images = extractMediaImages(&pkg, allocator) catch std.ArrayList(ImageInfo){};
+    var images = extractMediaImages(&pkg, allocator) catch std.ArrayList(ImageInfo).empty;
     defer {
         for (images.items) |img| allocator.free(img.base64_data);
         images.deinit(allocator);

@@ -83,7 +83,7 @@ pub fn readFrame(
         _ = try r.stream(&w, .limited(1));
     }
     const fin = (header_buf[0] & 0x80) != 0;
-    const opcode: Opcode = @enumFromInt(header_buf[0] & 0x0F);
+    const opcode: Opcode = @fromBackingInt(@truncate(header_buf[0] & 0x0F));
 
     // Byte 1: MASK(1) | Payload length(7)
     {
@@ -145,7 +145,7 @@ pub fn writeFrame(
 ) !void {
     // Build the frame header
     var header: [10]u8 = undefined;
-    header[0] = @as(u8, 0x80) | @as(u8, @intFromEnum(opcode)); // FIN=1 + opcode
+    header[0] = @as(u8, 0x80) | @as(u8, @backingInt(opcode)); // FIN=1 + opcode
 
     var header_len: usize = 0;
     if (data.len <= 125) {
